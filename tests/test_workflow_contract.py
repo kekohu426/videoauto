@@ -7,6 +7,10 @@ import sys
 import json
 from pathlib import Path
 
+from scripts.ensure_intro_outro_scenes import make_outro_scene
+from scripts.render_html_frames import publish_cover_from_first_frame
+from video_pipeline.domain.publishing import extract_public_account
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
@@ -183,3 +187,26 @@ def test_extract_design_dna_creates_workflow_asset(tmp_path) -> None:
     data = json.loads(dna_path.read_text(encoding="utf-8"))
     assert data["visual_world"] == "Avocado Cream Field Manual"
     assert data["template_policy"]["variants"]["C"] == "最适合截图收藏"
+
+
+def test_publish_cover_defaults_to_first_rendered_frame(tmp_path) -> None:
+    project = tmp_path / "project"
+    source = project / "images" / "html_frames" / "scene01.png"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"cover-frame")
+
+    out = publish_cover_from_first_frame(project, [{"scene_id": 1, "png": str(source)}])
+
+    assert out == project / "delivery" / "publish_cover.png"
+    assert out.read_bytes() == b"cover-frame"
+    assert (project / "cover" / "cover.png").read_bytes() == b"cover-frame"
+
+
+def test_outro_uses_manifest_public_account_not_hardcoded_default() -> None:
+    account = extract_public_account("关注微信公众号：逛逛 GitHub，后台对话聊天就行了。")
+    scene = make_outro_scene(account)
+
+    assert account == "逛逛 GitHub"
+    assert "逛逛 GitHub" in scene["voiceover"]
+    assert "逛逛 GitHub" in scene["must_show_text"][-1]
+    assert "娇姐话AI圈" not in scene["voiceover"]

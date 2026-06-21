@@ -83,6 +83,90 @@ ART_DIRECTION_BY_METAPHOR = {
         "hero_shape": "quote_lock_with_role_ring",
         "texture": "final_stamp",
     },
+    "utility_workbench": {
+        "layout_energy": "productivity_bench",
+        "asymmetry": "high",
+        "hero_shape": "tool_drawer",
+        "texture": "bench_labels",
+    },
+    "agent_ledger": {
+        "layout_energy": "ledger_dashboard",
+        "asymmetry": "medium",
+        "hero_shape": "account_book",
+        "texture": "tabular_receipts",
+    },
+    "support_inbox": {
+        "layout_energy": "message_hub",
+        "asymmetry": "medium",
+        "hero_shape": "inbox_stack",
+        "texture": "conversation_slips",
+    },
+    "learning_certificate": {
+        "layout_energy": "academy_record",
+        "asymmetry": "low",
+        "hero_shape": "certificate_sheet",
+        "texture": "course_stamp",
+    },
+    "code_memory_graph": {
+        "layout_energy": "knowledge_map",
+        "asymmetry": "high",
+        "hero_shape": "code_graph",
+        "texture": "graph_links",
+    },
+    "security_scanner": {
+        "layout_energy": "risk_inspection",
+        "asymmetry": "high",
+        "hero_shape": "scan_gate",
+        "texture": "warning_tape",
+    },
+    "inference_accelerator": {
+        "layout_energy": "performance_lab",
+        "asymmetry": "medium",
+        "hero_shape": "speed_gauge",
+        "texture": "cache_lanes",
+    },
+    "token_compressor": {
+        "layout_energy": "compression_press",
+        "asymmetry": "medium",
+        "hero_shape": "squeeze_meter",
+        "texture": "before_after_bands",
+    },
+    "skill_shelf": {
+        "layout_energy": "skill_library",
+        "asymmetry": "high",
+        "hero_shape": "shelf_catalog",
+        "texture": "index_cards",
+    },
+    "social_radar": {
+        "layout_energy": "signal_radar",
+        "asymmetry": "high",
+        "hero_shape": "radar_sweep",
+        "texture": "platform_pings",
+    },
+    "container_engine": {
+        "layout_energy": "container_yard",
+        "asymmetry": "medium",
+        "hero_shape": "stacked_containers",
+        "texture": "shipping_marks",
+    },
+    "research_scope": {
+        "layout_energy": "research_scope",
+        "asymmetry": "high",
+        "hero_shape": "scope_map",
+        "texture": "field_notes",
+    },
+    "marketplace_wall": {
+        "layout_energy": "market_wall",
+        "asymmetry": "medium",
+        "hero_shape": "catalog_wall",
+        "texture": "price_tags",
+    },
+    "notebook_stack": {
+        "layout_energy": "notebook_lab",
+        "asymmetry": "medium",
+        "hero_shape": "stacked_notebooks",
+        "texture": "paper_tabs",
+    },
 }
 
 ROLE_PATTERNS = [
@@ -123,6 +207,10 @@ def normalize_page_type(value: Any) -> str:
 
 def infer_content_type(text: str) -> str:
     haystack = text.lower()
+    if "github.com/" in haystack or ("github" in haystack and "开源" in haystack and "项目" in haystack):
+        return "open_source_project"
+    if any(marker in haystack for marker in ["本周", "盘点", "trending"]) and "项目" in haystack:
+        return "open_source_project"
     scores: dict[str, int] = {}
     for content_type, keywords in CONTENT_TYPE_KEYWORDS.items():
         score = 0
@@ -243,6 +331,33 @@ def layout_signature_for(page_type: Any, visual_task: str, index: int = 0, conte
 def visual_metaphor_for(page_type: Any, visual_task: str, content_type: str = "", text: str = "") -> str:
     normalized = normalize_page_type(page_type)
     haystack = str(text or "").lower()
+    if content_type == "open_source_project":
+        if normalized in {"封面", "金句", "总结"} or str(visual_task or "") == "summarize":
+            return "quote_lock"
+        project_metaphors = [
+            ("utility_workbench", ["powertoys", "fancyzones", "powerrename", "keyboard manager", "text extractor", "colorpicker"]),
+            ("agent_ledger", ["agentsview", "ccusage", "sqlite", "fts5", "claude code", "codex", "cursor"]),
+            ("support_inbox", ["chatwoot", "whatsapp", "messenger", "instagram", "inbox", "customer"]),
+            ("learning_certificate", ["freecodecamp", "certificate", "certification", "300", "course", "learn"]),
+            ("code_memory_graph", ["codebase-memory", "knowledge graph", "mcp", "158", "call graph"]),
+            ("security_scanner", ["skillspector", "nvidia", "scan", "vulnerability", "risk", "prompt injection"]),
+            ("inference_accelerator", ["lmcache", "kv cache", "vllm", "sglang", "latency", "qwen", "throughput"]),
+            ("token_compressor", ["headroom", "compress", "token", "rag chunks", "logs"]),
+            ("skill_shelf", ["agent-skills", "addyosmani", "skills"]),
+            ("social_radar", ["agent-reach", "twitter", "reddit", "youtube", "b 站", "api"]),
+            ("container_engine", ["apple/container", "linux container", "swift", "apple silicon", "container"]),
+            ("research_scope", ["last30days", "polymarket", "hacker news", "hn", "topic research"]),
+            ("marketplace_wall", ["pm-skills", "product manager", "marketplace"]),
+            ("notebook_stack", ["open-notebook", "notebook lm", "notebooklm"]),
+        ]
+        for metaphor, tokens in project_metaphors:
+            if any(token in haystack for token in tokens):
+                return metaphor
+        if normalized in {"表格", "字段"}:
+            return "editorial_margin"
+        if normalized in {"矩阵", "分类"}:
+            return "concept_constellation"
+        return "editorial_margin"
     if normalized in {"\u91d1\u53e5", "\u603b\u7ed3", "閲戝彞", "鎬荤粨"} or str(visual_task or "") == "summarize":
         return "quote_lock"
     if any(marker in haystack for marker in ["html", "css", "ppt", "png", "mp4", "\u53ef\u7f16\u7a0b"]):

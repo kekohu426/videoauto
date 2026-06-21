@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from video_pipeline.renderers.html.branding import IP_BRAND, IP_SUBTITLE, IP_SLOGAN, avatar_path, css_url, project_seed
+from video_pipeline.renderers.html.content_blocks import looks_like_internal_note
 from video_pipeline.renderers.html.layout_rules import base_css
 from video_pipeline.renderers.html.motion import motion_css, timeline_motion_css, timeline_motion_script
 from video_pipeline.renderers.html.template_common import creative_type, title_markup, visible_note
@@ -17,14 +18,22 @@ from video_pipeline.renderers.html.theme import final_theme_overrides_css, theme
 def short_note(frame: dict) -> str:
     for key in ["visual_argument_short", "display_note", "callout"]:
         value = clamp_text(frame.get(key), 32)
-        if value and not is_duplicate_visible_text(value, frame.get("scene_title", ""), frame.get("screen_text", "")):
+        if (
+            value
+            and not looks_like_internal_note(value)
+            and not is_duplicate_visible_text(value, frame.get("scene_title", ""), frame.get("screen_text", ""))
+        ):
             return value
     return clamp_text(frame.get("speaker_point") or frame.get("voiceover") or "", 32)
 
 
 def caption_line(frame: dict) -> str:
     mode = os.getenv("AGENT_HTML_CAPTION_BAR", "off").strip().lower()
-    if mode in {"", "0", "false", "no", "off", "none"}:
+    # Published videos burn SRT subtitles in render_video.py. The HTML caption
+    # bar is opt-in for design debugging only; treating generic truthy env
+    # values as "on" caused duplicate subtitle bands in final exports.
+    allowed_modes = {"takeaway", "page", "voiceover", "subtitle", "debug"}
+    if mode not in allowed_modes:
         return ""
 
     if mode in {"voiceover", "subtitle"}:
@@ -39,7 +48,11 @@ def caption_line(frame: dict) -> str:
         elif isinstance(raw, list):
             raw = " / ".join(str(item) for item in raw[:3])
         value = clamp_text(raw, 30)
-        if value and not is_duplicate_visible_text(value, frame.get("scene_title", ""), frame.get("screen_text", "")):
+        if (
+            value
+            and not looks_like_internal_note(value)
+            and not is_duplicate_visible_text(value, frame.get("scene_title", ""), frame.get("screen_text", ""))
+        ):
             return value
 
     if mode in {"voiceover", "subtitle"}:
@@ -77,7 +90,27 @@ def shell(frame: dict, body: str, total_frames: int, project: Path) -> str:
     avocado_mode = visual_world == "Avocado Cream Field Manual"
     brand_name = IP_BRAND
     brand_sub_html = "" if avocado_mode else f'<div class="brand-sub">{esc(IP_SUBTITLE)} 路 {esc(IP_SLOGAN)}</div>'
-    owns_title = creative_type(frame) in {"Quote Editorial", "Method Notebook", "Data Poster", "Research Card", "Relationship Map"} or frame.get("template_family") in {"Summary"}
+    title_owned_metaphors = {
+        "utility_workbench",
+        "agent_ledger",
+        "support_inbox",
+        "learning_certificate",
+        "code_memory_graph",
+        "security_scanner",
+        "inference_accelerator",
+        "token_compressor",
+        "skill_shelf",
+        "social_radar",
+        "container_engine",
+        "research_scope",
+        "marketplace_wall",
+        "notebook_stack",
+    }
+    owns_title = (
+        creative_type(frame) in {"Quote Editorial", "Method Notebook", "Data Poster", "Research Card", "Relationship Map"}
+        or frame.get("template_family") in {"Summary"}
+        or str(frame.get("visual_metaphor") or "") in title_owned_metaphors
+    )
     owns_note = False
     frame_class = "frame title-owned" if owns_title and avocado_mode else "frame"
     frame_class = f"{frame_class} {caption_bar_class(frame)}"

@@ -62,6 +62,31 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def file_fingerprint(paths: list[Path]) -> list[dict]:
+    items = []
+    for path in paths:
+        if not path.exists():
+            items.append({"path": str(path), "missing": True})
+            continue
+        stat = path.stat()
+        items.append({"path": str(path), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns})
+    return items
+
+
+def maybe_use_cached_review(project: Path, fingerprint: list[dict]) -> bool:
+    out = project / "working" / "visual_review.json"
+    if not out.exists():
+        return False
+    try:
+        review = read_json(out)
+    except Exception:
+        return False
+    if review.get("input_fingerprint") != fingerprint:
+        return False
+    print(json.dumps(review.get("summary", {}) | {"decision": review.get("decision"), "out": str(out), "cached": True}, ensure_ascii=False, indent=2))
+    return True
+
+
 def file_size_ok(path: Path) -> bool:
     return path.exists() and path.stat().st_size > 20_000
 
@@ -390,6 +415,17 @@ def main() -> None:
 
     manifest = read_json(manifest_path)
     index = read_json(index_path)
+    fingerprint_paths = [manifest_path, index_path]
+    for record in index.get("rendered", []):
+        for key in ("html", "png"):
+            path = Path(str(record.get(key) or ""))
+            if path.exists():
+                fingerprint_paths.append(path)
+    renderer_dir = Path(__file__).resolve().parents[1] / "video_pipeline" / "renderers" / "html"
+    fingerprint_paths.extend(sorted(renderer_dir.glob("*.py")))
+    fingerprint = file_fingerprint(fingerprint_paths)
+    if maybe_use_cached_review(project, fingerprint):
+        return
     issues = []
     repo_root = Path(__file__).resolve().parents[1]
     renderer_text = active_renderer_text(repo_root)
@@ -476,7 +512,28 @@ def main() -> None:
                     "message": "Frame is missing art_direction; poster-like composition may be less specific.",
                 }
             )
-        if visual_metaphor in {"open_book", "boundary_line", "editorial_margin", "concept_constellation", "mobile_evidence_poster", "quote_lock"}:
+        if visual_metaphor in {
+            "open_book",
+            "boundary_line",
+            "editorial_margin",
+            "concept_constellation",
+            "mobile_evidence_poster",
+            "quote_lock",
+            "utility_workbench",
+            "agent_ledger",
+            "support_inbox",
+            "learning_certificate",
+            "code_memory_graph",
+            "security_scanner",
+            "inference_accelerator",
+            "token_compressor",
+            "skill_shelf",
+            "social_radar",
+            "container_engine",
+            "research_scope",
+            "marketplace_wall",
+            "notebook_stack",
+        }:
             non_card_layout_hits += 1
         if creative_page_type:
             creative_types.append(str(creative_page_type))
@@ -533,6 +590,7 @@ def main() -> None:
                 "metaphor-constellation",
                 "metaphor-mobile-poster",
                 "metaphor-quote-lock",
+                "project-art-",
             ]
         ):
             module_scale_hits += 1
@@ -712,7 +770,7 @@ def main() -> None:
     module_scale_score = round(module_scale_hits / total, 3)
     layout_diversity_score = round(min(len(family_count), 6) / 6, 3)
     layout_signature_diversity = round(min(len(layout_signature_count), 8) / 8, 3)
-    visual_metaphor_diversity = round(min(len(visual_metaphor_count), 6) / 6, 3)
+    visual_metaphor_diversity = round(min(len(visual_metaphor_count), 10) / 10, 3)
     art_direction_coverage = round(art_direction_count / total, 3)
     non_card_layout_ratio = round(non_card_layout_hits / total, 3)
     ppt_density_score = round(sum(1 for f in frames if len(f.get("evidence_items") or []) >= 3 and f.get("visual_argument_short")) / total, 3)
@@ -783,6 +841,7 @@ def main() -> None:
         },
         "mobile_qc": mobile_qc,
         "issues": issues,
+        "input_fingerprint": fingerprint,
         "next_actions": [
             "Add missing screenshot assets under raw/screenshots before rendering skipped Inspection scenes.",
             "Manually inspect sample PNGs on mobile-sized thumbnails before batch rendering a full video.",

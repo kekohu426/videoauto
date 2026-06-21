@@ -21,6 +21,7 @@ from video_pipeline.renderers.html.layout_rules import (
     mobile_text_density,
 )
 from video_pipeline.renderers.html.motion import hold_ratio, motion_css, normalize_motion_recipe, timeline_motion_css, timeline_motion_script
+from video_pipeline.renderers.html.template_shell import caption_line
 from video_pipeline.renderers.html.templates import is_approved_page_type, renderer_name_for
 from video_pipeline.renderers.html.text_utils import clean_text, clamp_text, esc, is_duplicate_visible_text
 from video_pipeline.renderers.html.theme import (
@@ -84,20 +85,44 @@ def test_base_css_lives_in_layout_rules_and_preserves_frame_contract() -> None:
     assert ".brand-head" in css
 
 
-def test_motion_and_template_contract() -> None:
+def test_motion_and_template_contract(monkeypatch) -> None:
+    monkeypatch.delenv("AGENT_MOTION_HOLD_RATIO", raising=False)
     assert normalize_motion_recipe("number-pop") == "number-pop"
     assert normalize_motion_recipe("unknown") == "list-step"
-    assert 0.35 <= hold_ratio() <= 0.40
+    assert hold_ratio() == 0.12
     assert is_approved_page_type("Data Poster")
     assert not is_approved_page_type("Agent Control Room")
 
 
-def test_motion_css_is_timeline_driven_and_non_looping() -> None:
+def test_motion_hold_ratio_is_precise_and_bounded(monkeypatch) -> None:
+    monkeypatch.delenv("AGENT_MOTION_HOLD_RATIO", raising=False)
+    assert hold_ratio() == 0.12
+
+    monkeypatch.setenv("AGENT_MOTION_HOLD_RATIO", "0.18")
+    assert hold_ratio() == 0.18
+
+    monkeypatch.setenv("AGENT_MOTION_HOLD_RATIO", "bad")
+    assert hold_ratio() == 0.12
+
+    monkeypatch.setenv("AGENT_MOTION_HOLD_RATIO", "0.01")
+    assert hold_ratio() == 0.05
+
+    monkeypatch.setenv("AGENT_MOTION_HOLD_RATIO", "0.80")
+    assert hold_ratio() == 0.40
+
+
+def test_motion_css_is_timeline_driven_and_non_looping(monkeypatch) -> None:
+    monkeypatch.delenv("AGENT_MOTION_HOLD_RATIO", raising=False)
     css = motion_css({"motion_profile": "subtle"}) + timeline_motion_css()
     script = timeline_motion_script()
 
     assert "prepareMotionTimeline" in script
     assert "setProgress" in script
+    assert "setTimelineTime" in script
+    assert "setMotionTimelineDuration" in script
+    assert "dataset.motionDurationSec" in script
+    assert 'dataset.motionHoldRatio = "0.1200"' in script
+    assert "var holdStarts = 0.8800" in script
     assert "animation: none" in css
     assert "infinite" not in css.lower()
     assert "infinite" not in script.lower()
@@ -179,3 +204,16 @@ def test_branding_and_cover_use_current_ip_without_mojibake(tmp_path: Path) -> N
     assert "可发布的视频系统" in html
     assert "???" not in html
     assert "Codex 高阶使用指南" not in html
+
+
+def test_html_caption_bar_is_opt_in_debug_only(monkeypatch) -> None:
+    frame = {"caption_line": "这句只应该在调试时出现在 HTML 条里"}
+
+    monkeypatch.delenv("AGENT_HTML_CAPTION_BAR", raising=False)
+    assert caption_line(frame) == ""
+
+    monkeypatch.setenv("AGENT_HTML_CAPTION_BAR", "1")
+    assert caption_line(frame) == ""
+
+    monkeypatch.setenv("AGENT_HTML_CAPTION_BAR", "takeaway")
+    assert caption_line(frame) == frame["caption_line"]

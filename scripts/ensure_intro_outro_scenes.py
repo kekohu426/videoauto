@@ -3,6 +3,13 @@ import json
 import sys
 from pathlib import Path
 
+BASE = Path(__file__).resolve().parent.parent
+if str(BASE) not in sys.path:
+    sys.path.insert(0, str(BASE))
+
+from video_pipeline.domain.ppt_design_system import enrich_design_fields
+from video_pipeline.domain.publishing import DEFAULT_PUBLIC_ACCOUNT, ending_cta_for, extract_public_account
+
 
 GENERATED_FIELDS = {
     "image",
@@ -24,7 +31,7 @@ def clean_scene(scene: dict) -> dict:
 def make_intro_scene(project_title: str) -> dict:
     short_title = project_title.strip("《》 ")
     voiceover = f"今天娇姐和你聊聊：{short_title}。"
-    return {
+    scene = {
         "scene_kind": "intro",
         "title": "今天娇姐聊聊",
         "voiceover": voiceover,
@@ -52,32 +59,45 @@ def make_intro_scene(project_title: str) -> dict:
         "motion_recipe": "quote-line",
         "template_family_hint": "Quote Poster",
         "template_variant_hint": "C",
+        "screen_title": short_title[:24],
+        "speaker_point": voiceover,
+        "visual_argument": "用一页强封面建立本期主题和观看理由。",
+        "visual_argument_short": "先把本期主题和热榜感打出来",
+        "caption_line": voiceover[:36],
+        "evidence_items": [short_title[:24], "GitHub", "开源项目"],
+        "page_type": "封面",
+        "layout_intent": "强封面页：大标题、榜单关键词、主题印章。",
+        "motion_steps": ["标题先出现", "关键词依次进入", "主题印章落位", "最后稳定停留"],
+        "screenshot_value": True,
     }
+    scene.update(enrich_design_fields(scene, 0, project_title))
+    return scene
 
 
-def make_outro_scene() -> dict:
-    voiceover = "更多 AI 干货，关注公众号：娇姐话AI圈。"
-    return {
+def make_outro_scene(public_account: str = DEFAULT_PUBLIC_ACCOUNT, ending_cta: str | None = None) -> dict:
+    public_account = str(public_account or "").strip() or extract_public_account(ending_cta, default=DEFAULT_PUBLIC_ACCOUNT)
+    voiceover = ending_cta or ending_cta_for(public_account)
+    scene = {
         "scene_kind": "outro",
         "title": "更多 AI 干货",
         "voiceover": voiceover,
         "visual_goal": "用清晰片尾页完成关注引导，公众号名称必须准确、可读。",
         "frame_role": "summary",
-        "core_idea": "更多 AI 干货\n关注公众号：娇姐话AI圈",
+        "core_idea": f"更多 AI 干货\n关注公众号：{public_account}",
         "composition": "Summary。牛油果绿与奶黄底色，公众号名称大字显示，左上角保留娇姐姐玩AI，右上角保留页码，底部留字幕安全区。",
-        "labels": ["更多 AI 干货", "公众号：娇姐话AI圈"],
+        "labels": ["更多 AI 干货", f"公众号：{public_account}"],
         "subtitle_text": voiceover,
         "estimated_duration_sec": None,
-        "must_keep_info": ["公众号：娇姐话AI圈"],
-        "must_show_text": ["更多 AI 干货", "公众号：娇姐话AI圈"],
+        "must_keep_info": [f"公众号：{public_account}"],
+        "must_show_text": ["更多 AI 干货", f"公众号：{public_account}"],
         "must_show_entities": [
             {"type": "ip", "value": "娇姐姐玩AI", "render_strategy": "post_overlay"},
-            {"type": "public_account", "value": "娇姐话AI圈", "render_strategy": "html_text"},
+            {"type": "public_account", "value": public_account, "render_strategy": "html_text"},
         ],
         "screenshot_reason": "片尾关注页，适合截图收藏和账号识别。",
         "visual_task": "突出公众号名称，删除多余小字，保持手机端可读。",
         "layout": "关注提示 + 公众号大字 + 简洁留白。",
-        "overlay_texts": ["娇姐姐玩AI", "公众号：娇姐话AI圈"],
+        "overlay_texts": ["娇姐姐玩AI", f"公众号：{public_account}"],
         "image_prompt": None,
         "frame_type": "Summary",
         "creative_page_type": "Quote Editorial",
@@ -85,7 +105,19 @@ def make_outro_scene() -> dict:
         "motion_recipe": "quote-line",
         "template_family_hint": "Summary",
         "template_variant_hint": "C",
+        "screen_title": "更多 AI 干货",
+        "speaker_point": voiceover,
+        "visual_argument": "用干净片尾完成账号识别和关注引导。",
+        "visual_argument_short": "最后只保留最重要的关注动作",
+        "caption_line": voiceover[:36],
+        "evidence_items": ["更多 AI 干货", "公众号", public_account],
+        "page_type": "金句",
+        "layout_intent": "片尾金句页：公众号名称大字显示，辅助信息克制。",
+        "motion_steps": ["标题先出现", "公众号名称放大", "关注提示出现", "最后稳定停留"],
+        "screenshot_value": True,
     }
+    scene.update(enrich_design_fields(scene, 999, f"更多 AI 干货 公众号 {public_account}"))
+    return scene
 
 
 def renumber(scenes: list[dict]) -> list[dict]:
@@ -114,8 +146,14 @@ def main() -> None:
     if scenes[0].get("scene_kind") != "intro":
         scenes.insert(0, make_intro_scene(project_title))
         changed = True
+    public_account = extract_public_account(
+        manifest.get("public_account"),
+        manifest.get("ending_cta"),
+        " ".join(str(scene.get("voiceover") or scene.get("subtitle_text") or "") for scene in scenes[-3:]),
+    )
+    ending_cta = str(manifest.get("ending_cta") or "").strip() or None
     if scenes[-1].get("scene_kind") != "outro":
-        scenes.append(make_outro_scene())
+        scenes.append(make_outro_scene(public_account, ending_cta))
         changed = True
 
     if changed:
@@ -124,7 +162,7 @@ def main() -> None:
         manifest["intro_outro_policy"] = {
             "required": True,
             "intro_rule": "first scene must be scene_kind=intro and voiceover starts with 今天娇姐",
-            "outro_rule": "last scene must be scene_kind=outro and mention 公众号：娇姐话AI圈",
+            "outro_rule": f"last scene must be scene_kind=outro and mention 公众号：{public_account}",
             "review_required": True,
         }
         output_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -28,6 +28,7 @@ from video_pipeline.domain.visual_matching import (
     template_for_intent,
     variant_for_scene,
 )
+from video_pipeline.renderers.html.content_blocks import looks_like_internal_note
 
 
 def explicit_template_family(scene: dict) -> str | None:
@@ -326,7 +327,7 @@ def frame_min_items(family: str, creative_page_type: str) -> int:
 def enriched_display_note(scene: dict, intent: str) -> str:
     for key in ["visual_argument_short", "display_note", "callout"]:
         value = clean_piece(scene.get(key))
-        if value:
+        if value and not looks_like_internal_note(value):
             return compact_text(value, 32)
     voice_clauses = short_clauses(scene.get("voiceover"))
     if voice_clauses:
@@ -632,6 +633,7 @@ def build_visual_storyboard(project: Path) -> tuple[dict, dict]:
         "frames": [
             {
                 "scene_id": s["scene_id"],
+                "scene_kind": s.get("scene_kind", ""),
                 "scene_title": s["scene_title"],
                 "chapter": s.get("chapter", ""),
                 "screen_text": s.get("screen_text", ""),

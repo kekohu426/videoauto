@@ -133,7 +133,29 @@
           "layout_signature": { "type": "string" },
           "visual_metaphor": {
             "type": "string",
-            "enum": ["", "open_book", "boundary_line", "editorial_margin", "concept_constellation", "mobile_evidence_poster", "quote_lock"]
+            "enum": [
+              "",
+              "open_book",
+              "boundary_line",
+              "editorial_margin",
+              "concept_constellation",
+              "mobile_evidence_poster",
+              "quote_lock",
+              "utility_workbench",
+              "agent_ledger",
+              "support_inbox",
+              "learning_certificate",
+              "code_memory_graph",
+              "security_scanner",
+              "inference_accelerator",
+              "token_compressor",
+              "skill_shelf",
+              "social_radar",
+              "container_engine",
+              "research_scope",
+              "marketplace_wall",
+              "notebook_stack"
+            ]
           },
           "art_direction": {
             "type": "object",

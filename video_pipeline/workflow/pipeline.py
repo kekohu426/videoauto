@@ -46,6 +46,14 @@ def publish_env() -> dict:
     return env
 
 
+def draft_env() -> dict:
+    env = publish_env()
+    env["AGENT_DISABLE_MOTION_VIDEO"] = "1"
+    env["AGENT_SKIP_UPLOAD_VARIANT"] = "1"
+    env.pop("AGENT_UPLOAD_BITRATE", None)
+    return env
+
+
 def audio_speed() -> float:
     raw = os.environ.get("AGENT_AUDIO_SPEED", str(DEFAULT_AUDIO_SPEED)).strip()
     try:
@@ -162,13 +170,11 @@ def submit_review(project, base_token, table_id=None, attach_existing=False) -> 
         design_visuals(paths["project"])
     if not (paths["project"] / "html_frames" / "index.json").exists():
         render_html_frames(paths["project"])
-    render_motion_scenes(paths["project"])
     build_frame_contact_sheet(paths["project"])
     review_frames(paths["project"])
-    review_motion(paths["project"])
     export_lark_storyboard(paths["project"], base_token, table_id, attach_existing=attach_existing)
     sync_lark_review(paths["project"], require_pass=False)
-    print("Submitted to Feishu review. Final rendering is blocked until every scene status is 已通过.")
+    print("Submitted to Feishu review with HTML frame previews. Final rendering is blocked until every scene status is 已通过.")
 
 
 def require_lark_review_pass(project) -> None:
@@ -269,7 +275,12 @@ def render_publish(project) -> None:
     require_lark_review_pass(paths["project"])
     html_index = paths["project"] / "html_frames" / "index.json"
     if html_index.exists():
-        run([sys.executable, str(BASE / "scripts/render_motion_scenes.py"), str(paths["project"])], env=publish_env())
+        run([
+            sys.executable,
+            str(BASE / "scripts/render_motion_scenes.py"),
+            str(paths["project"]),
+            "--skip-existing",
+        ], env=publish_env())
         run([sys.executable, str(BASE / "scripts/review_motion_scenes.py"), str(paths["project"])])
     report = build_publish_quality_report(paths["project"])
     if report.get("summary", {}).get("blockers", 0):
@@ -300,6 +311,45 @@ def render_publish(project) -> None:
         print(str(paths["delivery"] / "final_video_publish_upload.mp4"))
 
 
+def draft_manifest_from_html_frames(project: Path, manifest_path: Path) -> Path:
+    html_index_path = project / "html_frames" / "index.json"
+    require_file(html_index_path, "html frame index", "python scripts\\run_agent.py render-html-frames <project_dir>")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    html_index = json.loads(html_index_path.read_text(encoding="utf-8"))
+    png_by_scene = {int(item["scene_id"]): item.get("png") for item in html_index.get("rendered", [])}
+    for scene in manifest.get("scenes", []):
+        sid = int(scene["scene_id"])
+        png = png_by_scene.get(sid)
+        if not png or not Path(png).exists():
+            raise FileNotFoundError(f"Missing static HTML frame PNG for scene {sid:02d}. Run render-html-frames first.")
+        scene["image"] = Path(os.path.relpath(Path(png), manifest_path.parent)).as_posix()
+        scene.pop("motion_video", None)
+    out = project / "working" / "draft_scene_manifest.json"
+    out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return out
+
+
+def render_draft(project) -> None:
+    paths = project_paths(project)
+    require_file(paths["manifest"], "scene manifest", "python scripts\\run_agent.py build-scenes <project_dir>")
+    require_file(paths["subtitles"], "subtitles", "python scripts\\run_agent.py build-subtitles <project_dir>")
+    if not (paths["project"] / "html_frames" / "index.json").exists():
+        render_html_frames(paths["project"])
+    draft_manifest = draft_manifest_from_html_frames(paths["project"], paths["manifest"])
+    draft_video = paths["project"] / "video" / "final_video_draft.mp4"
+    subprocess.run([
+        sys.executable,
+        str(BASE / "scripts/render_video.py"),
+        str(draft_manifest),
+        str(paths["subtitles"]),
+        str(draft_video),
+        str(paths["project"] / "video" / "temp_draft"),
+    ], check=True, env=draft_env())
+    paths["delivery"].mkdir(parents=True, exist_ok=True)
+    shutil.copy2(draft_video, paths["delivery"] / "final_video_draft.mp4")
+    print(str(paths["delivery"] / "final_video_draft.mp4"))
+
+
 def design_visuals(project) -> None:
     paths = project_paths(project)
     run([sys.executable, str(BASE / "scripts/extract_design_dna.py"), str(paths["project"])])
@@ -317,10 +367,15 @@ def render_html_frames(project) -> None:
     print(str(paths["project"] / "images" / "html_frames"))
 
 
-def render_motion_scenes(project) -> None:
+def render_motion_scenes(project, skip_existing=False, force=False) -> None:
     paths = project_paths(project)
     require_file(paths["project"] / "html_frames" / "index.json", "html frame index", "python scripts\\run_agent.py render-html-frames <project_dir>")
-    run([sys.executable, str(BASE / "scripts/render_motion_scenes.py"), str(paths["project"])])
+    cmd = [sys.executable, str(BASE / "scripts/render_motion_scenes.py"), str(paths["project"])]
+    if skip_existing:
+        cmd.append("--skip-existing")
+    if force:
+        cmd.append("--force")
+    run(cmd)
     print(str(paths["project"] / "video" / "motion_scenes"))
 
 
@@ -385,8 +440,6 @@ def full_from_plan(project) -> None:
         raise SystemExit(3)
     generate_audio(project)
     build_subtitles(project)
-    render_motion_scenes(project)
-    review_motion(project)
     render_publish(project)
 
 
@@ -403,6 +456,7 @@ def status(project) -> None:
         ("final video", paths["delivery"] / "final_video.mp4"),
         ("publish video", paths["delivery"] / "final_video_publish.mp4"),
         ("publish upload video", paths["delivery"] / "final_video_publish_upload.mp4"),
+        ("draft video", paths["delivery"] / "final_video_draft.mp4"),
         ("cover", paths["delivery"] / "cover_ai_video_workflow.png"),
     ]
     for label, path in checks:

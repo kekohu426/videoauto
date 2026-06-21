@@ -18,6 +18,28 @@ def split_number_label(text: str, label_limit: int = 14) -> tuple[str, str]:
 
 def looks_like_internal_note(text: str) -> bool:
     raw = clean_text(text)
+    internal_patterns = [
+        r"先给判断",
+        r"让观众知道",
+        r"为什么值得看",
+        r"先把本期主题",
+        r"热榜感",
+        r"最后只保留",
+        r"关注动作",
+        r"把整套系统收束",
+        r"可记住的话",
+        r"这一页必须",
+        r"PPT 一样",
+        r"画面任务",
+        r"页面结构",
+        r"证明“",
+        r"Visual argument",
+        r"Short explanation",
+        r"layout intent",
+        r"renderer",
+    ]
+    if any(re.search(pattern, raw, flags=re.I) for pattern in internal_patterns):
+        return True
     markers = [
         "用 ",
         "表达",

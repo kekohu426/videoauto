@@ -12,12 +12,13 @@ if str(BASE) not in sys.path:
     sys.path.insert(0, str(BASE))
 
 from video_pipeline.domain.ppt_design_system import enrich_design_fields
+from video_pipeline.domain.publishing import (
+    DEFAULT_SIGNATURE,
+    extract_public_account,
+)
 
 
 DEFAULT_OPENING = "今天我们不只看工具，而是拆一套可以持续生产视频的 AI 工作流。"
-DEFAULT_CTA = "想看更完整的拆解和实操，欢迎关注公众号：娇姐话AI圈。"
-DEFAULT_SIGNATURE = "娇姐玩AI"
-DEFAULT_PUBLIC_ACCOUNT = "娇姐话AI圈"
 
 
 def clean_text(value: Any) -> str:
@@ -132,6 +133,11 @@ def generate_from_preproduction(preprod_path: Path, output_path: Path) -> None:
     topic = preprod["topic_card"]["topic"]
     scenes: list[dict[str, Any]] = []
     project_text = str(preprod.get("source", {}).get("text") or preprod.get("project_title") or "")
+    public_account = extract_public_account(
+        preprod.get("public_account"),
+        preprod.get("ending_cta"),
+        project_text,
+    )
     for scene_index, item in enumerate(preprod.get("storyboard", [])):
         evidence_items = [clean_text(x) for x in item.get("evidence_items", []) if clean_text(x)]
         must_show_text = [clean_text(x) for x in (item.get("must_show_text") or evidence_items) if clean_text(x)]
@@ -217,11 +223,11 @@ def generate_from_preproduction(preprod_path: Path, output_path: Path) -> None:
         "project_title": preprod.get("project_title") or topic,
         "article_type": "trend",
         "signature": DEFAULT_SIGNATURE,
-        "public_account": DEFAULT_PUBLIC_ACCOUNT,
+        "public_account": public_account,
         "aspect_ratio": "9:16",
         "resolution": "1080x1920",
         "opening_line": preprod["voiceover_script"]["sections"][0]["text"],
-        "ending_cta": DEFAULT_CTA,
+        "ending_cta": preprod.get("ending_cta") or f"更多 AI 干货，关注公众号：{public_account}。",
         "ip_reference_image": None,
         "preproduction_manifest": str(preprod_path),
         "cover": {
@@ -316,6 +322,7 @@ def main() -> None:
         raise RuntimeError("article is empty")
     kw = keyword_pick(article)
     title = article_title or source_path.stem
+    public_account = extract_public_account(article)
     total = min(max(len(sentences), 12), 20)
     picked = sentences[:total]
     if len(picked) < total:
@@ -325,11 +332,11 @@ def main() -> None:
         "project_title": title,
         "article_type": article_type(article),
         "signature": DEFAULT_SIGNATURE,
-        "public_account": DEFAULT_PUBLIC_ACCOUNT,
+        "public_account": public_account,
         "aspect_ratio": "9:16",
         "resolution": "1080x1920",
         "opening_line": DEFAULT_OPENING,
-        "ending_cta": DEFAULT_CTA,
+        "ending_cta": f"更多 AI 干货，关注公众号：{public_account}。",
         "ip_reference_image": None,
         "cover": {
             "cover_title": title[:18] or "文章转视频",

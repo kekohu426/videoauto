@@ -6,6 +6,7 @@ import asyncio
 import subprocess
 import sys
 import wave
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 DEFAULT_OPENAI_MODEL = os.getenv('AGENT_TTS_MODEL', 'gpt-4o-mini-tts')
@@ -18,6 +19,13 @@ DEFAULT_TTS_INSTRUCTIONS = os.getenv(
     'AGENT_TTS_INSTRUCTIONS',
     '用自然、清晰、亲切的中文口播语气朗读，节奏稳定，适合视频号发布。'
 )
+
+
+def tts_concurrency() -> int:
+    try:
+        return max(1, int(os.getenv('AGENT_TTS_CONCURRENCY', '3') or '3'))
+    except ValueError:
+        return 3
 
 def estimate_duration(text: str) -> float:
     chinese_chars = sum(1 for ch in text if '\u4e00' <= ch <= '\u9fff')
@@ -148,9 +156,19 @@ def main():
     output_manifest = Path(sys.argv[3]).resolve()
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
 
-    for scene in manifest['scenes']:
-        text = scene.get('voiceover', '')
-        audio = synthesize(text, audio_dir, int(scene['scene_id']))
+    scenes = manifest['scenes']
+    max_workers = min(tts_concurrency(), max(1, len(scenes)))
+    results: dict[int, Path] = {}
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {
+            pool.submit(synthesize, scene.get('voiceover', ''), audio_dir, int(scene['scene_id'])): index
+            for index, scene in enumerate(scenes)
+        }
+        for future in as_completed(futures):
+            results[futures[future]] = future.result()
+
+    for index, scene in enumerate(scenes):
+        audio = results[index]
         scene['audio'] = Path(os.path.relpath(audio, output_manifest.parent)).as_posix()
 
     output_manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')

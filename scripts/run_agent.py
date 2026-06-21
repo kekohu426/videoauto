@@ -29,11 +29,12 @@ Usage:
   run_agent.py generate-audio <project_dir>
   run_agent.py build-subtitles <project_dir>
   run_agent.py render-publish <project_dir>
+  run_agent.py render-draft <project_dir>
   run_agent.py design-visuals <project_dir>
   run_agent.py design-samples <project_dir> [--motion]
   run_agent.py generate-template-gallery <project_dir>
   run_agent.py render-html-frames <project_dir>
-  run_agent.py render-motion-scenes <project_dir>
+  run_agent.py render-motion-scenes <project_dir> [--skip-existing] [--force]
   run_agent.py build-frame-contact-sheet <project_dir>
   run_agent.py review-frames <project_dir>
   run_agent.py review-motion <project_dir>
@@ -130,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
         pipeline.build_subtitles(argv[1])
     elif action == "render-publish" and len(argv) == 2:
         pipeline.render_publish(argv[1])
+    elif action == "render-draft" and len(argv) == 2:
+        pipeline.render_draft(argv[1])
     elif action == "design-visuals" and len(argv) == 2:
         pipeline.design_visuals(argv[1])
     elif action == "generate-template-gallery" and len(argv) == 2:
@@ -138,8 +141,12 @@ def main(argv: list[str] | None = None) -> int:
         pipeline.design_samples(argv[1], motion="--motion" in argv[2:])
     elif action == "render-html-frames" and len(argv) == 2:
         pipeline.render_html_frames(argv[1])
-    elif action == "render-motion-scenes" and len(argv) == 2:
-        pipeline.render_motion_scenes(argv[1])
+    elif action == "render-motion-scenes" and len(argv) >= 2:
+        flags = argv[2:]
+        if any(flag not in {"--skip-existing", "--force"} for flag in flags):
+            print(USAGE)
+            return 1
+        pipeline.render_motion_scenes(argv[1], skip_existing="--skip-existing" in flags, force="--force" in flags)
     elif action == "build-frame-contact-sheet" and len(argv) == 2:
         pipeline.build_frame_contact_sheet(argv[1])
     elif action == "review-frames" and len(argv) == 2:

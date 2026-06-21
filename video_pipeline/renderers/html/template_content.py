@@ -204,7 +204,120 @@ def render_creative_quote_editorial(frame: dict) -> str:
 </div>"""
 
 
+def render_intro_radar_cover(frame: dict) -> str:
+    text_blob = " ".join(str(x or "") for x in [frame.get("screen_text"), frame.get("scene_title"), frame.get("screen_title")])
+    is_github_roundup = "github" in text_blob.lower() or "开源" in text_blob
+    if is_github_roundup:
+        title = "本周 GitHub\n开源项目雷达"
+    else:
+        title = clamp_text(frame.get("screen_title") or frame.get("scene_title") or "本期主题", 18)
+    raw_items = ["GitHub", "开源项目", "AI Agent", "效率工具", "本周热榜"]
+    count = "14"
+    count_match = re.search(r"(\d+)\s*个", text_blob + " " + " ".join(raw_items))
+    if count_match:
+        count = count_match.group(1)
+    chips = raw_items[:5]
+    return f"""
+<div class="intro-radar-cover">
+  <div class="intro-field motion-step" style="--step:0">WEEKLY OPEN SOURCE RADAR</div>
+  <div class="intro-title motion-step" style="--step:1">{esc(title)}</div>
+  <div class="intro-deck motion-step" style="--step:2">从工具箱、AI Agent 到推理加速，先替你筛一遍</div>
+  <div class="intro-radar motion-step" style="--step:2">
+    <div class="radar-ring-a"></div>
+    <div class="radar-ring-b"></div>
+    <div class="radar-arm"></div>
+    <div class="intro-count"><b>{esc(count)}</b><span>PROJECTS</span></div>
+    {''.join(f'<span class="intro-dot d{i+1}">{esc(chip)}</span>' for i, chip in enumerate(chips[:5]))}
+  </div>
+  <div class="intro-bottom motion-step" style="--step:7">14 个项目，一页一个判断</div>
+  <div class="intro-radar-index">
+    <span class="motion-step" style="--step:8"><b>01</b>效率工具</span>
+    <span class="motion-step" style="--step:9"><b>02</b>AI 编码</span>
+    <span class="motion-step" style="--step:10"><b>03</b>安全 / 推理</span>
+  </div>
+</div>"""
+
+
+def render_outro_subscribe_card(frame: dict) -> str:
+    items = [clamp_text(x, 18) for x in frame.get("support_items", []) if clean_text(x)]
+    text_blob = " ".join(str(x) for x in [frame.get("screen_text"), frame.get("scene_title"), *items])
+    account = "娇姐话AI圈"
+    match = re.search(r"公众号[:：]\s*([^\s，。/]+)", text_blob)
+    if match:
+        account = clamp_text(match.group(1), 16)
+    else:
+        for item in items:
+            if "娇姐" in item or "AI圈" in item:
+                account = clamp_text(item.replace("公众号：", "").replace("公众号:", ""), 16)
+                break
+    if "逛逛 GitHub" in text_blob:
+        account = "逛逛 GitHub"
+    title = "关注逛逛 GitHub"
+    if "娇姐" in text_blob and "逛逛 GitHub" not in text_blob:
+        title = "更多 AI 干货"
+    chips = ["开源项目雷达", "AI 工具拆解", "实操工作流"]
+    return f"""
+<div class="outro-subscribe-card">
+  <div class="outro-label motion-step" style="--step:0">KEEP THE RADAR ON</div>
+  <div class="outro-title motion-step" style="--step:1">{esc(title)}</div>
+  <div class="outro-account-card motion-step" style="--step:2">
+    <div class="outro-stamp">关注</div>
+    <div class="outro-account-kicker">公众号</div>
+    <div class="outro-account-name">{esc(account)}</div>
+    <div class="outro-account-note">每周把值得打开的开源项目，整理成能收藏的一页</div>
+  </div>
+  <div class="outro-chip-row">
+    {''.join(f'<span class="motion-step" style="--step:{i+3}">{esc(chip)}</span>' for i, chip in enumerate(chips))}
+  </div>
+  <div class="outro-final-line motion-step" style="--step:6">下期继续盘点真正值得装进工具箱的项目</div>
+</div>"""
+
+
+def render_roundup_billboard(frame: dict) -> str:
+    items = [clamp_text(x, 14) for x in frame.get("support_items", []) if clean_text(x)]
+    lanes = ["效率工具", "AI Agent", "客服系统", "LLM 推理"]
+    for item in items:
+        if len(lanes) >= 4:
+            break
+        if not is_duplicate_visible_text(item, " ".join(lanes)):
+            lanes.append(item)
+    return f"""
+<div class="roundup-billboard">
+  <div class="roundup-kicker motion-step" style="--step:0">OPEN SOURCE HOT LIST</div>
+  <div class="roundup-title motion-step" style="--step:1">本周 GitHub<br>开源热榜</div>
+  <div class="roundup-scoreboard motion-step" style="--step:2">
+    <div class="roundup-score-main"><b>14</b><span>PROJECTS</span></div>
+    <div class="roundup-score-copy">从效率工具到 AI Agent，先抓值得打开的项目</div>
+  </div>
+  <div class="roundup-lanes">
+    {''.join(f'<div class="roundup-lane motion-step" style="--step:{i+3}"><b>0{i+1}</b><span>{esc(item)}</span></div>' for i, item in enumerate(lanes[:4]))}
+  </div>
+</div>"""
+
+
+def render_roundup_collection_summary(frame: dict) -> str:
+    items = [clamp_text(x, 14) for x in frame.get("support_items", []) if clean_text(x)]
+    if len(items) < 5:
+        items = ["效率工具", "Agent 账本", "代码记忆", "安全扫描", "推理加速"]
+    return f"""
+<div class="roundup-collection">
+  <div class="collection-kicker motion-step" style="--step:0">SAVE THE MAP</div>
+  <div class="collection-title motion-step" style="--step:1">收藏这份<br>开源项目雷达</div>
+  <div class="collection-map motion-step" style="--step:2">
+    <div class="collection-core">14 个项目<br><span>按场景收藏</span></div>
+    {''.join(f'<div class="collection-node n{i+1} motion-step" style="--step:{i+3}">{esc(item)}</div>' for i, item in enumerate(items[:5]))}
+  </div>
+  <div class="collection-note motion-step" style="--step:8">不是看热闹，是把下周可能用到的工具先放进清单</div>
+</div>"""
+
+
 def render_cover_v2(frame: dict) -> str:
+    if int(frame.get("scene_id") or 0) == 2 and "GitHub" in str(frame.get("screen_text") or frame.get("scene_title") or ""):
+        return render_roundup_billboard(frame)
+    if str(frame.get("scene_kind") or "") == "intro" or (
+        int(frame.get("scene_id") or 0) == 1 and "今天娇姐聊聊" in str(frame.get("screen_text") or frame.get("scene_title") or "")
+    ):
+        return render_intro_radar_cover(frame)
     quote = clamp_text(frame.get("screen_text") or frame.get("scene_title") or "核心判断", 40)
     hero = clamp_text(frame.get("hero_item") or quote, 30)
     chips = [clamp_text(x, 14) for x in frame.get("support_items", []) if clean_text(x)][:4]
@@ -220,6 +333,10 @@ def render_cover_v2(frame: dict) -> str:
 
 
 def render_summary_v2(frame: dict) -> str:
+    if str(frame.get("scene_kind") or "") == "outro" or str(frame.get("content_type") or "") == "closing":
+        return render_outro_subscribe_card(frame)
+    if "收藏这份开源项目雷达" in str(frame.get("screen_text") or frame.get("scene_title") or ""):
+        return render_roundup_collection_summary(frame)
     claim = clamp_text(frame.get("hero_item") or frame.get("screen_text") or frame.get("scene_title") or "竞争点是工作流", 36)
     items = [clamp_text(x, 16) for x in frame.get("support_items", []) if clean_text(x)]
     if not items:

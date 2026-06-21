@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -46,6 +47,26 @@ def validate_manifest_diversity(manifest: dict) -> None:
             f"Refusing to render: all frames use creative_page_type={page_type!r}. "
             "Run design-visuals again or fix frame_render_manifest.json."
         )
+
+
+def publish_cover_from_first_frame(project: Path, rendered_records: list[dict]) -> Path | None:
+    if not rendered_records:
+        return None
+    first = min(rendered_records, key=lambda item: int(item["scene_id"]))
+    png = first.get("png")
+    if not png:
+        return None
+    source = Path(png)
+    if not source.exists():
+        return None
+    delivery_dir = project / "delivery"
+    cover_dir = project / "cover"
+    delivery_dir.mkdir(parents=True, exist_ok=True)
+    cover_dir.mkdir(parents=True, exist_ok=True)
+    publish_cover = delivery_dir / "publish_cover.png"
+    shutil.copy2(source, publish_cover)
+    shutil.copy2(source, cover_dir / "cover.png")
+    return publish_cover
 
 
 def main() -> None:
@@ -136,7 +157,7 @@ def main() -> None:
         "skipped": skipped_records,
     }
     if not scene_filter:
-        cover_path = render_cover(project)
+        cover_path = publish_cover_from_first_frame(project, rendered_records) or render_cover(project)
         index["cover"] = str(cover_path)
     elif cover_path:
         index["cover"] = str(cover_path)

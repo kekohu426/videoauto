@@ -76,6 +76,8 @@ def read_input(raw: str) -> tuple[str, str, str]:
                 clean = stripped.lstrip("#").strip()
                 if clean and title == path.stem:
                     title = clean
+                elif clean:
+                    body.append(clean)
                 continue
             body.append(stripped)
         return "article", title, "\n".join(body)
@@ -132,6 +134,255 @@ def is_workflow_article(title: str, body: str) -> bool:
     return sum(1 for key in keys if key in haystack) >= 3
 
 
+def is_open_source_roundup(title: str, body: str) -> bool:
+    haystack = f"{title}\n{body}".lower()
+    project_headers = len(re.findall(r"(?m)^\s*#{0,3}\s*(?:0?[1-9]|1[0-9]|2[0-9])\s*$", body))
+    github_urls = haystack.count("github.com/")
+    roundup_markers = sum(1 for key in ["github", "开源", "项目", "star", "本周", "盘点", "trending"] if key in haystack)
+    return github_urls >= 3 and (project_headers >= 3 or roundup_markers >= 4)
+
+
+def split_roundup_sections(body: str) -> list[dict[str, str]]:
+    sections: list[dict[str, str]] = []
+    current_no = ""
+    current_title = ""
+    lines: list[str] = []
+
+    def flush() -> None:
+        nonlocal lines, current_no, current_title
+        text = "\n".join(line for line in lines if line.strip()).strip()
+        if text:
+            sections.append({"number": current_no, "title": current_title, "text": text})
+        lines = []
+
+    pending_no = ""
+    for raw in body.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        heading_match = re.fullmatch(r"(?:#{1,3}\s*)?(0?[1-9]|1[0-9]|2[0-9])\s+(.+)", line)
+        if heading_match:
+            flush()
+            current_no = heading_match.group(1).zfill(2)
+            current_title = clean_text(heading_match.group(2))
+            pending_no = ""
+            continue
+        num_match = re.fullmatch(r"(?:#{1,3}\s*)?(0?[1-9]|1[0-9]|2[0-9])", line)
+        if num_match:
+            flush()
+            pending_no = num_match.group(1).zfill(2)
+            current_no = pending_no
+            current_title = ""
+            continue
+        if pending_no and not current_title:
+            current_title = line.lstrip("#").strip()
+            pending_no = ""
+            continue
+        lines.append(line)
+    flush()
+    return sections
+
+
+def extract_url(text: str) -> str:
+    match = re.search(r"https?://[^\s，。；;？?]+", text)
+    return match.group(0).rstrip("。；;") if match else ""
+
+
+def extract_metrics(text: str) -> list[str]:
+    metrics: list[str] = []
+    patterns = [
+        r"\d+(?:\.\d+)?\s*万\s*Star",
+        r"\d+(?:\.\d+)?\s*万多个\s*Star",
+        r"\d+(?:\.\d+)?\s*多\s*Star",
+        r"\d+(?:\.\d+)?\s*个\s*Star",
+        r"\d+(?:\.\d+)?\s*倍",
+        r"\d+(?:\.\d+)?\s*种",
+        r"\d+(?:\.\d+)?\s*类",
+        r"\d+(?:\.\d+)?\s*%",
+        r"\d+(?:\.\d+)?\s*小时",
+        r"\d+(?:\.\d+)?\s*个(?:独立)?小工具",
+        r"\d+(?:\.\d+)?\s*个 MCP 工具",
+    ]
+    for pattern in patterns:
+        for match in re.findall(pattern, text, flags=re.I):
+            value = clean_text(match)
+            if value and value not in metrics:
+                metrics.append(value)
+    return metrics[:4]
+
+
+def repo_name_from_url(url: str) -> str:
+    if not url:
+        return ""
+    parts = url.rstrip("/").split("/")
+    if len(parts) >= 2:
+        return "/".join(parts[-2:])
+    return url
+
+
+def project_display_name(section: dict[str, str]) -> str:
+    title = clean_text(section.get("title"))
+    text = section.get("text") or ""
+    url = extract_url(text)
+    repo = repo_name_from_url(url)
+    candidates = [
+        r"开源项目[:：]\s*([A-Za-z0-9_.\-/]+)",
+        r"项目[:：]\s*([A-Za-z0-9_.\-/]+)",
+        r"([A-Za-z0-9_.-]+)\s+是",
+        r"([A-Za-z0-9_.-]+)\s+(?:想干|由|专门|覆盖|支持)",
+        r"([A-Za-z0-9_.\-/]+)\s+这个项目",
+    ]
+    for pattern in candidates:
+        match = re.search(pattern, text)
+        if match:
+            return clean_text(match.group(1))[:34]
+    if title and not re.search(r"用户|天花板|账本|加速器|安全扫描|值得关注|关注", title):
+        return short(title, 24)
+    if repo:
+        return repo
+    return short(title or "开源项目", 24)
+
+
+def first_good_sentence(text: str, max_len: int = 58) -> str:
+    for sentence in split_sentences(text):
+        if "开源地址" in sentence or sentence == "图片":
+            continue
+        if 8 <= len(sentence) <= max_len:
+            return sentence
+    sentences = [s for s in split_sentences(text) if s != "图片"]
+    return short(sentences[0] if sentences else text, max_len) if sentences else ""
+
+
+def project_feature_items(text: str, limit: int = 3) -> list[str]:
+    items: list[str] = []
+    for sentence in split_sentences(text):
+        if "开源地址" in sentence or sentence == "图片":
+            continue
+        if re.search(r"Star|支持|覆盖|内置|提供|可以|自动|免费|部署|性能|节省|扫描|加速|搜索|索引|工具|课程|功能", sentence, flags=re.I):
+            item = short(sentence, 30)
+            if item not in items:
+                items.append(item)
+        if len(items) >= limit:
+            break
+    return items
+
+
+def other_roundup_projects(text: str) -> list[dict[str, str]]:
+    items: list[dict[str, str]] = []
+    pattern = r"[①②③④⑤⑥⑦⑧⑨⑩]\s*([^：:]+)[：:]\s*([^①②③④⑤⑥⑦⑧⑨⑩]+)"
+    for name, desc in re.findall(pattern, text):
+        name = clean_text(name)
+        desc = clean_text(desc)
+        if name:
+            items.append({"name": name, "description": desc})
+    if items:
+        return items[:7]
+    for line in text.splitlines():
+        line = clean_text(line)
+        if re.match(r"[①②③④⑤⑥⑦⑧⑨⑩]", line):
+            value = re.sub(r"^[①②③④⑤⑥⑦⑧⑨⑩]\s*", "", line)
+            name, sep, desc = re.split(r"[：:]", value, maxsplit=1)[0], "", ""
+            if "：" in value or ":" in value:
+                parts = re.split(r"[：:]", value, maxsplit=1)
+                name, desc = parts[0], parts[1]
+            items.append({"name": clean_text(name), "description": clean_text(desc)})
+    return items[:7]
+
+
+def build_roundup_units(title: str, body: str) -> list[dict[str, Any]]:
+    sections = split_roundup_sections(body)
+    project_sections = [s for s in sections if extract_url(s.get("text", ""))]
+    other_section = next(
+        (
+            s
+            for s in sections
+            if "其他值得关注" in f"{s.get('title', '')}\n{s.get('text', '')}" or "简单提一句" in s.get("text", "")
+        ),
+        None,
+    )
+    units: list[dict[str, Any]] = [
+        {
+            "title": "本周 GitHub 开源热榜",
+            "text": "这期盘点 14 个本周值得关注的 GitHub 开源项目，从效率工具、AI Agent、客服系统到 LLM 推理加速。",
+            "page_type": "封面",
+            "content_type": "open_source_project",
+            "visual_task_kind": "summarize",
+        }
+    ]
+    layout_cycle = ["表格", "表格", "流程", "矩阵", "表格", "表格", "表格", "表格", "矩阵", "表格", "流程", "表格", "矩阵", "表格"]
+    main_projects = project_sections[:7]
+    for idx, section in enumerate(main_projects, start=1):
+        text = section["text"]
+        name = project_display_name(section)
+        url = extract_url(text)
+        metrics = extract_metrics(text)
+        features = project_feature_items(text, 3)
+        evidence = [name, *metrics, *features]
+        if url:
+            evidence.append(url)
+        page_type = layout_cycle[idx - 1]
+        unit_text = first_good_sentence(text)
+        if features:
+            unit_text = f"{unit_text} 关键看点：{'；'.join(features[:2])}。"
+        units.append(
+            {
+                "title": name,
+                "text": unit_text,
+                "page_type": page_type,
+                "content_type": "open_source_project",
+                "visual_task_kind": "prove" if page_type == "表格" else "classify",
+                "evidence_override": evidence[:6],
+                "caption_override": short(f"{name}：{first_good_sentence(text, 42)}", 36),
+                "repo_url": url,
+            }
+        )
+
+    other_projects = other_roundup_projects(other_section.get("text", "")) if other_section else []
+    if not other_projects and len(project_sections) > 7:
+        other_projects = [
+            {"name": project_display_name(section), "description": first_good_sentence(section.get("text", ""), 64)}
+            for section in project_sections[7:14]
+        ]
+    for offset, project in enumerate(other_projects[:7], start=len(main_projects) + 1):
+        name = short(project.get("name") or f"项目 {offset}", 28)
+        desc = clean_text(project.get("description") or "")
+        metrics = extract_metrics(desc)
+        evidence = [name, *metrics]
+        for clause in re.split(r"[，。；;]", desc):
+            clause = clean_text(clause)
+            if clause and clause not in evidence:
+                evidence.append(short(clause, 30))
+            if len(evidence) >= 5:
+                break
+        while len(evidence) < 4:
+            evidence.append(["本周 Trending", "值得关注", "可继续深挖"][len(evidence) - 1])
+        page_type = layout_cycle[(offset - 1) % len(layout_cycle)]
+        units.append(
+            {
+                "title": name,
+                "text": f"{name}：{desc}" if desc else f"{name} 是本周值得继续深挖的 GitHub 开源项目。",
+                "page_type": page_type,
+                "content_type": "open_source_project",
+                "visual_task_kind": "prove" if page_type == "表格" else "classify",
+                "evidence_override": evidence[:6],
+                "caption_override": short(f"{name}：{desc}", 36) if desc else short(f"{name}：本周值得继续深挖。", 36),
+            }
+        )
+
+    units.append(
+        {
+            "title": "收藏这份开源项目雷达",
+            "text": "效率工具、Agent 账本、代码记忆、安全扫描和推理加速，是这周最值得留意的几条技术线。",
+            "page_type": "金句",
+            "content_type": "open_source_project",
+            "visual_task_kind": "summarize",
+            "evidence_override": ["效率工具", "Agent 账本", "代码记忆", "安全扫描", "推理加速"],
+            "caption_override": "把这周开源热度，收成一张可截图雷达。",
+        }
+    )
+    return units[:ARTICLE_MAX_SCENES]
+
+
 def workflow_units() -> list[dict[str, str]]:
     return [
         {"title": "AI 视频不是剪辑，是系统", "text": "真正做下来会发现，AI 视频的核心不是剪辑，也不是单纯找 AI 生成几张图，而是一套内容生产工作流。", "page_type": "封面"},
@@ -186,6 +437,8 @@ def title_from_text(text: str, fallback: str, limit: int = 22) -> str:
 def build_article_units(title: str, body: str) -> list[dict[str, str]]:
     if is_workflow_article(title, body):
         return workflow_units()
+    if is_open_source_roundup(title, body):
+        return build_roundup_units(title, body)
     sentences = split_sentences(body)
     units: list[dict[str, str]] = []
     for sentence in sentences[: ARTICLE_MAX_SCENES - 1]:
@@ -273,12 +526,12 @@ def build_storyboard(kind: str, title: str, body: str, entities: list[dict[str, 
     storyboard: list[dict[str, Any]] = []
     for idx, unit in enumerate(units, start=1):
         page_type = unit.get("page_type") or infer_page_type(unit["title"], unit["text"], idx, total)
-        evidence = evidence_from_text(unit["text"], keywords, entities, page_type)
+        evidence = unit.get("evidence_override") or evidence_from_text(unit["text"], keywords, entities, page_type)
         screen_title = short(unit["title"], 24)
         speaker_point = short(unit["text"], 80)
         visual_argument = f"证明“{screen_title}”不是一句口播，而是可以被页面结构看懂。"
         visual_argument_short = visual_short(screen_title, unit["text"], page_type)
-        caption_line = caption_from_text(unit["text"])
+        caption_line = unit.get("caption_override") or caption_from_text(unit["text"])
         must_show = []
         for item in [screen_title, *evidence]:
             if item and item not in must_show:
@@ -294,6 +547,8 @@ def build_storyboard(kind: str, title: str, body: str, entities: list[dict[str, 
                 "evidence_items": evidence,
                 "must_show_text": must_show[:7],
                 "page_type": page_type,
+                "content_type": unit.get("content_type"),
+                "visual_task": unit.get("visual_task_kind"),
             },
             idx - 1,
             f"{title}\n{body}",
@@ -312,6 +567,8 @@ def build_storyboard(kind: str, title: str, body: str, entities: list[dict[str, 
             "caption_line": caption_line,
             "evidence_items": evidence,
             "page_type": page_type,
+            "content_type": unit.get("content_type") or design_fields.get("content_type"),
+            "repo_url": unit.get("repo_url"),
             "layout_intent": LAYOUT_BY_PAGE_TYPE[page_type],
             "motion_steps": MOTION_BY_PAGE_TYPE[page_type],
             "screenshot_value": page_type in {"封面", "清单", "矩阵", "表格", "时间轴", "金句"},

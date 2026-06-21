@@ -92,7 +92,7 @@ def env_int(name: str, default: int) -> int:
 
 
 def frame_format() -> str:
-    raw = os.getenv("AGENT_MOTION_FRAME_FORMAT", "png").strip().lower()
+    raw = os.getenv("AGENT_MOTION_FRAME_FORMAT", "jpeg").strip().lower()
     if raw in {"jpg", "jpeg"}:
         return "jpeg"
     return "png"
@@ -111,6 +111,17 @@ def frame_globs(frame_dir: Path) -> list[Path]:
 
 def jpeg_quality() -> int:
     return max(70, min(100, env_int("AGENT_MOTION_JPEG_QUALITY", 92)))
+
+
+def old_motion_records(project: Path) -> dict[int, dict]:
+    index_path = project / "video" / "motion_scenes" / "index.json"
+    if not index_path.exists():
+        return {}
+    try:
+        data = json.loads(index_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    return {int(item["scene_id"]): item for item in data.get("rendered", [])}
 
 
 def scene_audio_durations(project: Path) -> dict[int, float]:
@@ -140,6 +151,31 @@ def scene_audio_durations(project: Path) -> dict[int, float]:
     return durations
 
 
+def motion_is_reusable(
+    record: dict | None,
+    html_path: Path,
+    expected_duration: float | None,
+    dependency_paths: list[Path],
+    tolerance: float = 0.18,
+) -> bool:
+    if not record:
+        return False
+    video = Path(str(record.get("motion_video") or ""))
+    if not video.exists() or video.stat().st_size < 50_000:
+        return False
+    video_mtime = video.stat().st_mtime
+    if html_path.exists() and html_path.stat().st_mtime > video_mtime:
+        return False
+    for path in dependency_paths:
+        if path.exists() and path.stat().st_mtime > video_mtime:
+            return False
+    if expected_duration:
+        motion_duration = probe_duration(video)
+        if not motion_duration or abs(motion_duration - expected_duration) > tolerance:
+            return False
+    return True
+
+
 def render_scene_frames(
     page,
     html_path: Path,
@@ -156,10 +192,10 @@ def render_scene_frames(
         old.unlink()
     frame_count = max(1, math.ceil(duration * fps))
     step_ms = 1000 / fps
-    # Video motion must be paced to the voiceover, not compressed into the
-    # first few seconds. The HTML timeline maps progress 0->1 across the
-    # whole scene; internal template rules keep the final section as a stable
-    # hold frame. freeze_after is kept as an optional manual override.
+    # Video motion is paced in real seconds against the voiceover duration.
+    # HTML still exposes setProgress for compatibility, but the main path
+    # passes elapsed/total seconds so short voiceovers reveal faster and long
+    # voiceovers breathe across the spoken section before the final hold.
     if freeze_after is None:
         progress_duration = max(duration, 0.65)
     else:
@@ -167,10 +203,23 @@ def render_scene_frames(
     page.goto(html_path.resolve().as_uri(), wait_until="load")
     page.evaluate("document.fonts && document.fonts.ready")
     page.evaluate("window.prepareMotionTimeline && window.prepareMotionTimeline()")
+    page.evaluate(
+        "(duration) => window.setMotionTimelineDuration && window.setMotionTimelineDuration(duration)",
+        progress_duration,
+    )
     for idx in range(frame_count):
         elapsed = idx * step_ms / 1000
         progress = min(1, elapsed / progress_duration)
-        page.evaluate("(progress) => window.setProgress && window.setProgress(progress)", progress)
+        page.evaluate(
+            """({ elapsed, duration, progress }) => {
+                if (window.setTimelineTime) {
+                    window.setTimelineTime(elapsed, duration);
+                } else if (window.setProgress) {
+                    window.setProgress(progress);
+                }
+            }""",
+            {"elapsed": elapsed, "duration": progress_duration, "progress": progress},
+        )
         screenshot = {
             "path": str(out_dir / f"frame_{idx:04d}.{ext}"),
             "full_page": False,
@@ -220,6 +269,8 @@ def main() -> None:
     parser.add_argument("--freeze-after", type=float)
     parser.add_argument("--fps", type=int, default=env_int("AGENT_MOTION_FPS", 18))
     parser.add_argument("--scene", type=int, action="append", default=[])
+    parser.add_argument("--skip-existing", action="store_true")
+    parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     fmt = frame_format()
     ext = frame_extension(fmt)
@@ -238,16 +289,22 @@ def main() -> None:
     rendered = index.get("rendered", [])
     scene_filter = set(args.scene)
     audio_durations = scene_audio_durations(project)
+    existing_records = old_motion_records(project)
+    dependency_paths = [
+        project / "working" / "scene_manifest.json",
+        project / "working" / "html_frame_video_manifest.json",
+        manifest_path,
+    ]
     records = []
     perf_records = []
     skipped_disabled = []
     skipped_missing_html = []
+    skipped_existing = []
     frame_work_root = project / "motion_frames" / f"_render_{os.getpid()}"
-    from playwright.sync_api import sync_playwright
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
+    browser = None
+    page = None
+    playwright_ctx = None
+    try:
         for item in rendered:
             sid = int(item["scene_id"])
             if scene_filter and sid not in scene_filter:
@@ -261,6 +318,21 @@ def main() -> None:
                 skipped_missing_html.append(sid)
                 continue
             duration = args.duration or audio_durations.get(sid) or 3.0
+            old_record = existing_records.get(sid)
+            if (
+                args.skip_existing
+                and not args.force
+                and motion_is_reusable(old_record, html_path, audio_durations.get(sid), dependency_paths)
+            ):
+                skipped_existing.append(sid)
+                records.append(old_record)
+                continue
+            if page is None:
+                from playwright.sync_api import sync_playwright
+
+                playwright_ctx = sync_playwright().start()
+                browser = playwright_ctx.chromium.launch()
+                page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
             work_dir = frame_work_root / f"scene{sid:02d}"
             out = project / "video" / "motion_scenes" / f"scene{sid:02d}_motion.mp4"
             scene_started = time.perf_counter()
@@ -312,16 +384,23 @@ def main() -> None:
                 "accent_phase": meta.get("accent_phase"),
                 "idle_phase": meta.get("idle_phase"),
             })
-        browser.close()
+    finally:
+        if browser is not None:
+            browser.close()
+        if playwright_ctx is not None:
+            playwright_ctx.stop()
 
-    updated_count = len(records)
+    updated_count = len(perf_records)
     out_index = project / "video" / "motion_scenes" / "index.json"
-    if scene_filter and out_index.exists():
-        old_index = json.loads(out_index.read_text(encoding="utf-8"))
-        by_scene = {int(item["scene_id"]): item for item in old_index.get("rendered", [])}
+    if out_index.exists():
+        by_scene = dict(existing_records)
         for record in records:
             by_scene[int(record["scene_id"])] = record
-        records = [by_scene[sid] for sid in sorted(by_scene)]
+        if scene_filter:
+            records = [by_scene[sid] for sid in sorted(by_scene)]
+        else:
+            rendered_ids = {int(item["scene_id"]) for item in rendered}
+            records = [by_scene[sid] for sid in sorted(by_scene) if sid in rendered_ids]
     out_index.parent.mkdir(parents=True, exist_ok=True)
     out_index.write_text(json.dumps({"project_dir": str(project), "rendered": records}, ensure_ascii=False, indent=2), encoding="utf-8")
     perf_report = {
@@ -332,6 +411,7 @@ def main() -> None:
         "keep_motion_frames": os.getenv("AGENT_KEEP_MOTION_FRAMES", "").lower() in {"1", "true", "yes", "on"},
         "summary": {
             "updated_rendered": updated_count,
+            "skipped_existing": len(skipped_existing),
             "total_frames": sum(item["frame_count"] for item in perf_records),
             "total_screenshot_sec": round(sum(item["screenshot_sec"] for item in perf_records), 3),
             "total_encode_sec": round(sum(item["encode_sec"] for item in perf_records), 3),
@@ -346,6 +426,7 @@ def main() -> None:
     print(json.dumps({
         "updated_rendered": updated_count,
         "index_rendered": len(records),
+        "skipped_existing": skipped_existing,
         "skipped_disabled": skipped_disabled,
         "skipped_missing_html": skipped_missing_html,
         "index": str(out_index),

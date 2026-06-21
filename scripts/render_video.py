@@ -119,6 +119,8 @@ def scene_filter(scene: dict, font: str | None) -> str:
 
 
 def motion_scene_path(scene: dict, manifest_path: Path) -> Path | None:
+    if os.getenv("AGENT_DISABLE_MOTION_VIDEO", "").lower() in {"1", "true", "yes", "on"}:
+        return None
     raw = scene.get("motion_video")
     if raw:
         path = resolve_media_path(str(raw), manifest_path)
@@ -142,6 +144,10 @@ def find_avatar_path(project: Path) -> Path | None:
 
 def run(cmd: list[str]):
     subprocess.run(cmd, check=True)
+
+
+def try_run(cmd: list[str]) -> bool:
+    return subprocess.run(cmd).returncode == 0
 
 
 def env_int(name: str, default: int) -> int:
@@ -264,12 +270,17 @@ def main():
         concat_lines.append(f"file '{concat_path}'\n")
     concat.write_text(''.join(concat_lines), encoding='utf-8')
     merged = temp_dir / 'merged.mp4'
-    run([
+    if not try_run([
         ffmpeg, '-y', '-f', 'concat', '-safe', '0', '-i', str(concat),
-        '-c:v', 'libx264', '-preset', concat_preset, '-crf', str(concat_crf),
-        '-c:a', 'aac', '-b:a', '128k',
+        '-c', 'copy',
         str(merged)
-    ])
+    ]):
+        run([
+            ffmpeg, '-y', '-f', 'concat', '-safe', '0', '-i', str(concat),
+            '-c:v', 'libx264', '-preset', concat_preset, '-crf', str(concat_crf),
+            '-c:a', 'aac', '-b:a', '128k',
+            str(merged)
+        ])
 
     subtitle_style = os.getenv(
         "AGENT_SUBTITLE_FORCE_STYLE",
@@ -292,6 +303,8 @@ def main():
     print(str(output_path))
 
     upload_bitrate = os.getenv("AGENT_UPLOAD_BITRATE", "").strip()
+    if os.getenv("AGENT_SKIP_UPLOAD_VARIANT", "").lower() in {"1", "true", "yes", "on"}:
+        upload_bitrate = ""
     if upload_bitrate:
         upload_path = output_path.with_name(f"{output_path.stem}_upload{output_path.suffix}")
         run([

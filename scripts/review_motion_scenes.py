@@ -16,6 +16,31 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def file_fingerprint(paths: list[Path]) -> list[dict]:
+    items = []
+    for path in paths:
+        if not path.exists():
+            items.append({"path": str(path), "missing": True})
+            continue
+        stat = path.stat()
+        items.append({"path": str(path), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns})
+    return items
+
+
+def maybe_use_cached_review(project: Path, fingerprint: list[dict]) -> bool:
+    out = project / "working" / "motion_review.json"
+    if not out.exists():
+        return False
+    try:
+        review = read_json(out)
+    except Exception:
+        return False
+    if review.get("input_fingerprint") != fingerprint:
+        return False
+    print(json.dumps(review.get("summary", {}) | {"decision": review.get("decision"), "out": str(out), "cached": True}, ensure_ascii=False, indent=2))
+    return True
+
+
 def ffprobe_duration(path: Path) -> float | None:
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
@@ -166,6 +191,16 @@ def main() -> None:
 
     motion_index = read_json(motion_index_path)
     frame_manifest = read_json(frame_manifest_path) if frame_manifest_path.exists() else {"frames": []}
+    fingerprint_paths = [motion_index_path, frame_manifest_path, project / "working" / "scene_manifest.json"]
+    for item in motion_index.get("rendered", []):
+        video = Path(str(item.get("motion_video") or ""))
+        if video.exists():
+            fingerprint_paths.append(video)
+        frame_dir = frame_dir_for_record(project, int(item["scene_id"]), item)
+        fingerprint_paths.extend(sampled_frames(frame_dir))
+    fingerprint = file_fingerprint(fingerprint_paths)
+    if not args.scene and maybe_use_cached_review(project, fingerprint):
+        return
     scene_filter = set(args.scene)
     expected_motion_ids = [
         int(frame["scene_id"])
@@ -281,6 +316,7 @@ def main() -> None:
         },
         "reviewed": reviewed,
         "issues": issues,
+        "input_fingerprint": fingerprint,
     }
     delivery = project / "delivery"
     if scene_filter:
