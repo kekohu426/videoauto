@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+TEMPLATE_FAMILIES = [
+    "Hero",
+    "Track",
+    "Split",
+    "Loop",
+    "Inspection",
+    "Gate",
+    "Stack",
+    "Map",
+    "Radar",
+    "Case File",
+    "Checklist",
+    "Summary",
+    "Quote Poster",
+    "Formula Board",
+    "Quadrant",
+    "Decision Tree",
+    "Funnel",
+    "Timeline Film",
+    "Leaderboard",
+    "Conversation",
+    "Evidence Wall",
+    "Data Evidence Stack",
+    "Anatomy",
+    "Scorecard",
+    "Myth Fact",
+    "Before After Bench",
+    "Reading Margin Notes",
+    "Pyramid",
+    "Canvas Grid",
+    "Calendar",
+    "Spotlight",
+]
+
+CREATIVE_PAGE_TYPES = {
+    "Data Poster": {
+        "content_types": ["data_story", "project_metric", "evidence"],
+        "template_family": "Data Evidence Stack",
+        "motion_recipe": "number-pop",
+        "purpose": "Big numeric proof, outcome, or surprising scale.",
+        "variants": {
+            "A": "one big number plus two proof cards",
+            "B": "poster-style number with diagonal evidence notes",
+            "C": "collectible KPI card for screenshots",
+        },
+    },
+    "Annotated Desk": {
+        "content_types": ["tutorial", "screenshot", "product_walkthrough"],
+        "template_family": "Inspection",
+        "motion_recipe": "screenshot-focus",
+        "purpose": "Real UI or screenshot explained through highlight, zoom, and one note.",
+        "variants": {
+            "A": "screenshot first, explanation on side",
+            "B": "magnified detail with callout pin",
+            "C": "inspection desk with checklist notes",
+        },
+    },
+    "Research Card": {
+        "content_types": ["project_recommendation", "book_recommendation", "tool_review"],
+        "template_family": "Case File",
+        "motion_recipe": "case-file-reveal",
+        "purpose": "Make a project, book, product, or source feel worth saving.",
+        "variants": {
+            "A": "source card with why-it-matters",
+            "B": "collector card with proof chips",
+            "C": "URL/product card for sharing",
+        },
+    },
+    "Timeline Scroll": {
+        "content_types": ["history", "process", "development"],
+        "template_family": "Timeline Film",
+        "motion_recipe": "timeline-reveal",
+        "purpose": "Turn events or steps into a vertical scrolling strip.",
+        "variants": {
+            "A": "clean event sequence",
+            "B": "filmstrip with highlighted turning point",
+            "C": "saveable timeline summary",
+        },
+    },
+    "Relationship Map": {
+        "content_types": ["relationship", "system_map", "knowledge_graph"],
+        "template_family": "Map",
+        "motion_recipe": "map-node",
+        "purpose": "Show people, concepts, or modules as a readable network.",
+        "variants": {
+            "A": "center-out relation map",
+            "B": "two-cluster map with bridge",
+            "C": "collectible concept map",
+        },
+    },
+    "Method Notebook": {
+        "content_types": ["method", "checklist", "tutorial_steps"],
+        "template_family": "Checklist",
+        "motion_recipe": "list-step",
+        "purpose": "Teach an action sequence with large, practical steps.",
+        "variants": {
+            "A": "single-column field notes",
+            "B": "two-column method cards",
+            "C": "pocket checklist for screenshots",
+        },
+    },
+    "Quote Editorial": {
+        "content_types": ["quote", "opinion", "closing"],
+        "template_family": "Quote Poster",
+        "motion_recipe": "quote-line",
+        "purpose": "Make one strong sentence feel like an editorial poster.",
+        "variants": {
+            "A": "large quote with quiet footnote",
+            "B": "asymmetric magazine headline",
+            "C": "shareable punchline poster",
+        },
+    },
+    "Before After Board": {
+        "content_types": ["comparison", "myth_fact", "correction"],
+        "template_family": "Before After Bench",
+        "motion_recipe": "before-after",
+        "purpose": "Make contrast obvious on a phone.",
+        "variants": {
+            "A": "two equal boards",
+            "B": "tilted correction board",
+            "C": "old/new result board",
+        },
+    },
+    "Case File": {
+        "content_types": ["case", "diagnosis", "review"],
+        "template_family": "Case File",
+        "motion_recipe": "case-file-reveal",
+        "purpose": "Package a real example as evidence and diagnosis.",
+        "variants": {
+            "A": "diagnosis file",
+            "B": "evidence stack",
+            "C": "saveable recap card",
+        },
+    },
+    "Signal Board": {
+        "content_types": ["trend", "hot_topic", "opportunity"],
+        "template_family": "Radar",
+        "motion_recipe": "signal-sweep",
+        "purpose": "Show trend signals and opportunity judgment.",
+        "variants": {
+            "A": "signal list",
+            "B": "radar board",
+            "C": "opportunity poster",
+        },
+    },
+}
+
+MOTION_RECIPES = {
+    "list-step": "items reveal one by one and settle into a stable hold",
+    "number-pop": "main number locks first, proof cards follow, conclusion holds",
+    "timeline-reveal": "events enter in order from top to bottom",
+    "screenshot-focus": "screenshot remains still while highlight/callout reveals",
+    "quote-line": "quote appears first, footnote resolves last",
+    "map-node": "central node appears, related nodes connect in order",
+    "before-after": "old side appears, new side answers, arrow settles",
+    "case-file-reveal": "stamp, evidence cards, and conclusion appear once",
+    "signal-sweep": "signal cards reveal with one sweep accent",
+}
+
+
+TEMPLATE_VARIANTS = {
+    "A": "information clearest",
+    "B": "strongest visual",
+    "C": "screenshot collectible",
+}
+
+
+VISUAL_WORLDS = {
+    "Avocado Cream Field Manual": {
+        "fits": ["ai", "agent", "codex", "workflow", "tutorial", "method", "guide", "loop", "prompt", "tool", "book", "reading", "product", "github", "data", "opinion"],
+        "tone": "warm, premium, practical, creator-led",
+        "motion_profile": "subtle",
+        "motion_budget": "light",
+        "motion_avoid": [
+            "dark terminal ambience",
+            "generic AI gradient",
+            "blue tech dashboard",
+            "bottom content inside subtitle safe area",
+            "decorative clutter",
+        ],
+        "palette": {
+            "bg": "#fbf8ef",
+            "panel": "#fffaf0",
+            "panel2": "#f7f0df",
+            "ink": "#171915",
+            "muted": "#545d4c",
+            "accent": "#2f7654",
+            "accent2": "#dfe9bf",
+            "danger": "#b85d4a",
+            "success": "#2f7654",
+        },
+        "typography_style": "large mobile-first Chinese UI sans + warm manual cards",
+        "motion_language": "one-time reveal, checklist tick, gentle card emphasis, no loop",
+        "symbols": ["avatar IP", "page count", "cream card", "avocado accent", "subtitle safe area"],
+        "template_mix": [
+            "Hero",
+            "Track",
+            "Before After Bench",
+            "Checklist",
+            "Formula Board",
+            "Summary",
+            "Myth Fact",
+            "Canvas Grid",
+            "Data Evidence Stack",
+            "Reading Margin Notes",
+        ],
+        "avoid": [
+            "right-top role labels",
+            "brand subtitles under avatar",
+            "dark tech dashboard",
+            "blue cyber UI",
+            "text below subtitle safe line",
+        ],
+    },
+}
+
+VISUAL_SUBWORLDS = {
+    "Avocado Reading Journal": {
+        "parent": "Avocado Cream Field Manual",
+        "fits": ["book", "reading", "parenting", "education", "儿童", "孩子", "父母", "书", "读书", "推荐", "主权儿童"],
+        "tone": "warm, editorial, book-note, collectible",
+        "layout_language": [
+            "open-book spread",
+            "large quote page",
+            "margin annotations",
+            "chapter card",
+            "gentle boundary diagram",
+        ],
+        "template_mix": ["Hero", "Quote Poster", "Myth Fact", "Checklist", "Spotlight", "Canvas Grid", "Summary"],
+        "avoid": ["tech dashboard", "dense flowchart", "tiny marginalia", "generic card pile"],
+    },
+    "Avocado Tech Manual": {
+        "parent": "Avocado Cream Field Manual",
+        "fits": ["ai", "agent", "codex", "workflow", "prompt", "automation", "tool", "loop"],
+        "tone": "warm, technical, practical, workflow-led",
+        "layout_language": [
+            "method card",
+            "workflow track",
+            "before-after split",
+            "prompt checklist",
+            "verification board",
+        ],
+        "template_mix": ["Hero", "Track", "Before After Bench", "Loop", "Formula Board", "Checklist", "Summary"],
+        "avoid": ["book cover metaphor", "soft note-only pages", "terminal-only dark UI"],
+    },
+    "Avocado Product Lab": {
+        "parent": "Avocado Cream Field Manual",
+        "fits": ["product", "tool", "url", "github", "demo", "website", "测评", "产品", "工具", "开源"],
+        "tone": "clean, inspectable, product-led",
+        "layout_language": [
+            "product inspection desk",
+            "feature benchmark",
+            "URL value card",
+            "interface magnifier",
+            "pros-cons bench",
+        ],
+        "template_mix": ["Inspection", "Before After Bench", "Scorecard", "Data Evidence Stack", "Checklist", "Case File", "Summary"],
+        "avoid": ["fake UI text", "crowded screenshot collage", "unreadable URL"],
+    },
+    "Avocado Data Story": {
+        "parent": "Avocado Cream Field Manual",
+        "fits": ["data", "number", "stats", "cost", "增长", "数字", "数据", "账单", "成本"],
+        "tone": "clear, numeric, evidence-led",
+        "layout_language": [
+            "big-number poster",
+            "evidence wall",
+            "ranked metric cards",
+            "cause-effect formula",
+            "small multiples",
+        ],
+        "template_mix": ["Hero", "Data Evidence Stack", "Scorecard", "Evidence Wall", "Formula Board", "Leaderboard", "Summary"],
+        "avoid": ["decorative charts", "tiny axis labels", "numbers without context"],
+    },
+    "Avocado Editorial Opinion": {
+        "parent": "Avocado Cream Field Manual",
+        "fits": ["opinion", "观点", "认知", "反常识", "误区", "焦虑", "机会"],
+        "tone": "sharp, magazine-like, argument-led",
+        "layout_language": [
+            "large editorial headline",
+            "argument ladder",
+            "myth/fact poster",
+            "quote wall",
+            "single-sentence punchline",
+        ],
+        "template_mix": ["Hero", "Quote Poster", "Myth Fact", "Before After Bench", "Pyramid", "Spotlight"],
+        "avoid": ["weak decorative cards", "too many equal-weight blocks", "generic AI poster"],
+    },
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CoverManifest",
+  "type": "object",
+  "required": [
+    "project_title",
+    "signature",
+    "cover_title",
+    "layout_type",
+    "title_style",
+    "palette"
+  ],
+  "properties": {
+    "project_title": {
+      "type": "string"
+    },
+    "signature": {
+      "type": "string"
+    },
+    "cover_title": {
+      "type": "string"
+    },
+    "cover_subtitle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "layout_type": {
+      "type": "string"
+    },
+    "title_style": {
+      "type": "string"
+    },
+    "palette": {
+      "type": "string"
+    },
+    "ip_reference_image": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cover_prompt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "final_cover_image": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

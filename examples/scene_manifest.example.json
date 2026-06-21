@@ -1,0 +1,40 @@
+{
+  "project_title": "示例：AI 项目解读短视频",
+  "article_type": "single_project",
+  "signature": "娇姐姐玩AI",
+  "public_account": "娇姐话AI圈",
+  "aspect_ratio": "9:16",
+  "resolution": "1080x1920",
+  "opening_line": "今天娇姐带你看一个值得关注的 AI 新东西。",
+  "ending_cta": "想看更完整的拆解和实操，欢迎关注公众号：娇姐话AI圈。",
+  "ip_reference_image": null,
+  "cover": {
+    "cover_title": "AI 开始自己写论文了",
+    "cover_subtitle": null,
+    "cover_prompt": null,
+    "final_cover_image": null
+  },
+  "scenes": [
+    {
+      "scene_id": 1,
+      "title": "开场钩子",
+      "voiceover": "今天娇姐带你看一个值得关注的 AI 新东西。",
+      "visual_goal": "建立视频主题与账号感",
+      "frame_role": "hook",
+      "core_idea": "一个 AI 新东西值得关注",
+      "composition": "IP人物作为主持人，周围有AI和开源符号",
+      "labels": [
+        "AI",
+        "开源"
+      ],
+      "subtitle_text": "今天娇姐带你看一个值得关注的 AI 新东西。",
+      "estimated_duration_sec": 4,
+      "must_keep_info": [
+        "AI"
+      ],
+      "image_prompt": null,
+      "image": null,
+      "audio": null
+    }
+  ]
+}

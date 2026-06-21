@@ -1,0 +1,63 @@
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local environments
+.env
+.env.*
+.venv/
+venv/
+env/
+
+# Generated video projects and delivery artifacts
+projects/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.aac
+*.srt
+
+# Rendered frame dumps and visual outputs
+motion_frames/
+html_frames/
+images/html_frames/
+delivery/
+cover/
+working/
+audio/
+audio_fast/
+video/
+raw/screenshots/
+*.png
+*.jpg
+*.jpeg
+
+# Keep source visual examples only when intentionally force-added.
+!examples/**/*.png
+!examples/**/*.jpg
+!docs/**/*.png
+!docs/**/*.jpg
+
+# Local tool binaries and dependencies
+node_modules/
+tools/
+tools/ffprobe-static/node_modules/
+
+# Local backups and temporary experiments
+_backup_before_*/
+_backup_before_visual_metaphor_migration_*/
+test/
+tmp/
+temp/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

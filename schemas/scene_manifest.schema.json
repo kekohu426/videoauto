@@ -1,0 +1,342 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SceneManifest",
+  "type": "object",
+  "required": [
+    "project_title",
+    "article_type",
+    "signature",
+    "public_account",
+    "aspect_ratio",
+    "resolution",
+    "scenes"
+  ],
+  "properties": {
+    "project_title": {
+      "type": "string"
+    },
+    "article_type": {
+      "type": "string",
+      "enum": [
+        "single_project",
+        "roundup",
+        "trend",
+        "tutorial",
+        "other"
+      ]
+    },
+    "signature": {
+      "type": "string"
+    },
+    "public_account": {
+      "type": "string"
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "enum": [
+        "9:16"
+      ]
+    },
+    "resolution": {
+      "type": "string"
+    },
+    "opening_line": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ending_cta": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ip_reference_image": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cover": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "cover_title": {
+          "type": "string"
+        },
+        "cover_subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cover_prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "final_cover_image": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cover_title"
+      ]
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "scene_id",
+          "title",
+          "voiceover",
+          "visual_goal",
+          "frame_role",
+          "core_idea",
+          "composition",
+          "subtitle_text",
+          "must_keep_info"
+        ],
+        "properties": {
+          "scene_id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "voiceover": {
+            "type": "string"
+          },
+          "visual_goal": {
+            "type": "string"
+          },
+          "frame_role": {
+            "type": "string"
+          },
+          "core_idea": {
+            "type": "string"
+          },
+          "composition": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subtitle_text": {
+            "type": "string"
+          },
+          "estimated_duration_sec": {
+            "type": [
+              "number",
+              "integer",
+              "null"
+            ]
+          },
+          "must_keep_info": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "image_prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "must_show_text": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "screen_title": {
+            "type": "string"
+          },
+          "speaker_point": {
+            "type": "string"
+          },
+          "visual_argument": {
+            "type": "string"
+          },
+          "visual_argument_short": {
+            "type": "string"
+          },
+          "caption_line": {
+            "type": "string"
+          },
+          "evidence_items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "page_type": {
+            "type": "string"
+          },
+          "layout_intent": {
+            "type": "string"
+          },
+          "motion_steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "screenshot_value": {
+            "type": "boolean"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "visual_task": {
+            "type": "string"
+          },
+          "layout_signature": {
+            "type": "string"
+          },
+          "visual_metaphor": {
+            "type": "string",
+            "enum": [
+              "",
+              "open_book",
+              "boundary_line",
+              "editorial_margin",
+              "concept_constellation",
+              "mobile_evidence_poster",
+              "quote_lock"
+            ]
+          },
+          "art_direction": {
+            "type": "object",
+            "properties": {
+              "layout_energy": {
+                "type": "string"
+              },
+              "asymmetry": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "hero_shape": {
+                "type": "string"
+              },
+              "texture": {
+                "type": "string"
+              }
+            }
+          },
+          "layout_energy": {
+            "type": "string"
+          },
+          "asymmetry": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "hero_shape": {
+            "type": "string"
+          },
+          "texture": {
+            "type": "string"
+          },
+          "hero_item": {
+            "type": "string"
+          },
+          "support_items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "density_level": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "evidence_blocks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "role",
+                "text"
+              ],
+              "properties": {
+                "role": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "must_show_entities": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "screenshot_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "visual_task": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "layout": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overlay_texts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "audio": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
