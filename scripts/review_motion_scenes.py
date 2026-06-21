@@ -108,7 +108,10 @@ def rms_delta(a: Path, b: Path) -> float:
 
 
 def sampled_frames(frame_dir: Path) -> list[Path]:
-    frames = sorted(frame_dir.glob("frame_*.png"))
+    frames = []
+    for pattern in ("frame_*.png", "frame_*.jpg", "frame_*.jpeg"):
+        frames.extend(frame_dir.glob(pattern))
+    frames = sorted(frames)
     if not frames:
         return []
     return [frames[0], frames[len(frames) // 2], frames[-1]]

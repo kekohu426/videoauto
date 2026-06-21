@@ -326,6 +326,7 @@ def enrich_design_fields(scene: dict[str, Any], index: int = 0, project_text: st
     )
     art_direction = scene.get("art_direction") or art_direction_for(visual_metaphor, content_type, visual_task)
     return {
+        "page_type": page_type,
         "content_type": content_type,
         "visual_task": visual_task,
         "layout_signature": layout_signature,

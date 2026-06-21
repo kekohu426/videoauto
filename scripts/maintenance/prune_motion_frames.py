@@ -7,18 +7,25 @@ import shutil
 from pathlib import Path
 
 
+def frame_files(path: Path) -> list[Path]:
+    frames: list[Path] = []
+    for pattern in ("frame_*.png", "frame_*.jpg", "frame_*.jpeg"):
+        frames.extend(path.glob(pattern))
+    return sorted(frames)
+
+
 def frame_dirs(root: Path) -> list[Path]:
     if not root.exists():
         return []
     dirs = []
     for path in root.rglob("*"):
-        if path.is_dir() and list(path.glob("frame_*.png")):
+        if path.is_dir() and frame_files(path):
             dirs.append(path)
     return sorted(dirs)
 
 
 def prune_dir(path: Path, dry_run: bool) -> tuple[int, int]:
-    frames = sorted(path.glob("frame_*.png"))
+    frames = frame_files(path)
     if len(frames) <= 3:
         return len(frames), 0
     keep = {frames[0], frames[len(frames) // 2], frames[-1]}

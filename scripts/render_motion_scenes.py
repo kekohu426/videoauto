@@ -91,6 +91,28 @@ def env_int(name: str, default: int) -> int:
         return default
 
 
+def frame_format() -> str:
+    raw = os.getenv("AGENT_MOTION_FRAME_FORMAT", "png").strip().lower()
+    if raw in {"jpg", "jpeg"}:
+        return "jpeg"
+    return "png"
+
+
+def frame_extension(fmt: str) -> str:
+    return "jpg" if fmt == "jpeg" else "png"
+
+
+def frame_globs(frame_dir: Path) -> list[Path]:
+    frames: list[Path] = []
+    for pattern in ("frame_*.png", "frame_*.jpg", "frame_*.jpeg"):
+        frames.extend(frame_dir.glob(pattern))
+    return sorted(frames)
+
+
+def jpeg_quality() -> int:
+    return max(70, min(100, env_int("AGENT_MOTION_JPEG_QUALITY", 92)))
+
+
 def scene_audio_durations(project: Path) -> dict[int, float]:
     durations: dict[int, float] = {}
     for manifest_path in [
@@ -125,9 +147,12 @@ def render_scene_frames(
     duration: float,
     fps: int,
     freeze_after: float | None,
+    fmt: str,
+    quality: int,
 ) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.glob("frame_*.png"):
+    ext = frame_extension(fmt)
+    for old in frame_globs(out_dir):
         old.unlink()
     frame_count = max(1, math.ceil(duration * fps))
     step_ms = 1000 / fps
@@ -146,14 +171,21 @@ def render_scene_frames(
         elapsed = idx * step_ms / 1000
         progress = min(1, elapsed / progress_duration)
         page.evaluate("(progress) => window.setProgress && window.setProgress(progress)", progress)
-        page.screenshot(path=str(out_dir / f"frame_{idx:04d}.png"), full_page=False)
+        screenshot = {
+            "path": str(out_dir / f"frame_{idx:04d}.{ext}"),
+            "full_page": False,
+            "type": fmt,
+        }
+        if fmt == "jpeg":
+            screenshot["quality"] = quality
+        page.screenshot(**screenshot)
     return frame_count
 
 
 def prune_frame_dir(frame_dir: Path) -> int:
     if os.getenv("AGENT_KEEP_MOTION_FRAMES", "").lower() in {"1", "true", "yes", "on"}:
         return 0
-    frames = sorted(frame_dir.glob("frame_*.png"))
+    frames = frame_globs(frame_dir)
     if len(frames) <= 3:
         return 0
     keep = {frames[0], frames[len(frames) // 2], frames[-1]}
@@ -166,13 +198,13 @@ def prune_frame_dir(frame_dir: Path) -> int:
     return removed
 
 
-def encode_video(frame_dir: Path, output: Path, fps: int) -> None:
+def encode_video(frame_dir: Path, output: Path, fps: int, ext: str) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     run([
         ffmpeg_path(), "-y",
         "-loglevel", "error",
         "-framerate", str(fps),
-        "-i", str(frame_dir / "frame_%04d.png"),
+        "-i", str(frame_dir / f"frame_%04d.{ext}"),
         "-c:v", "libx264",
         "-pix_fmt", "yuv420p",
         "-r", str(fps),
@@ -189,6 +221,9 @@ def main() -> None:
     parser.add_argument("--fps", type=int, default=env_int("AGENT_MOTION_FPS", 18))
     parser.add_argument("--scene", type=int, action="append", default=[])
     args = parser.parse_args()
+    fmt = frame_format()
+    ext = frame_extension(fmt)
+    quality = jpeg_quality()
 
     project = Path(args.project_dir).resolve()
     index_path = project / "html_frames" / "index.json"
@@ -237,10 +272,12 @@ def main() -> None:
                 duration,
                 args.fps,
                 args.freeze_after,
+                fmt,
+                quality,
             )
             screenshot_sec = time.perf_counter() - screenshot_started
             encode_started = time.perf_counter()
-            encode_video(work_dir, out, args.fps)
+            encode_video(work_dir, out, args.fps, ext)
             encode_sec = time.perf_counter() - encode_started
             pruned_frames = prune_frame_dir(work_dir)
             total_sec = time.perf_counter() - scene_started
@@ -249,6 +286,8 @@ def main() -> None:
                 "duration_sec": round(duration, 3),
                 "fps": args.fps,
                 "frame_count": count,
+                "frame_format": fmt,
+                "frame_ext": ext,
                 "screenshot_sec": round(screenshot_sec, 3),
                 "encode_sec": round(encode_sec, 3),
                 "total_sec": round(total_sec, 3),
@@ -264,6 +303,8 @@ def main() -> None:
                 "freeze_after_sec": args.freeze_after,
                 "fps": args.fps,
                 "frame_count": count,
+                "frame_format": fmt,
+                "frame_ext": ext,
                 "motion_profile": meta.get("motion_profile", "subtle"),
                 "motion_family": meta.get("motion_family", meta.get("template_family")),
                 "enter_phase": meta.get("enter_phase"),
@@ -286,6 +327,8 @@ def main() -> None:
     perf_report = {
         "project_dir": str(project),
         "fps": args.fps,
+        "frame_format": fmt,
+        "jpeg_quality": quality if fmt == "jpeg" else None,
         "keep_motion_frames": os.getenv("AGENT_KEEP_MOTION_FRAMES", "").lower() in {"1", "true", "yes", "on"},
         "summary": {
             "updated_rendered": updated_count,

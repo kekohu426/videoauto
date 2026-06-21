@@ -31,6 +31,8 @@ def publish_env() -> dict:
     env.setdefault("AGENT_VIDEO_CONCAT_PRESET", "slow")
     env.setdefault("AGENT_VIDEO_FINAL_PRESET", "slow")
     env.setdefault("AGENT_MOTION_FPS", "18")
+    env.setdefault("AGENT_MOTION_FRAME_FORMAT", "jpeg")
+    env.setdefault("AGENT_MOTION_JPEG_QUALITY", "92")
     env.setdefault("AGENT_KEEP_MOTION_FRAMES", "0")
     env.setdefault("AGENT_UPLOAD_BITRATE", "6000k")
     env.setdefault("AGENT_UPLOAD_BUFSIZE", "12000k")
